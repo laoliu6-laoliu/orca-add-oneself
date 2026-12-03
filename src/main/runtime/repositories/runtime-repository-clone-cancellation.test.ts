@@ -425,7 +425,7 @@ it('accepts exit-0 commands exceeding maxBuffer when allowTruncatedOutput is ena
   const ok = await execFileCaptureToTermination(
     process.execPath,
     ['-e', 'process.stderr.write("a".repeat(2048) + "TAIL_OK")'],
-    { maxBuffer: 256, allowTruncatedOutput: true }
+    { maxBuffer: 256, allowTruncatedOutput: true, spawnOnWorkerThread: false }
   )
   expect(ok.stderr).toContain('TAIL_OK')
 
@@ -436,7 +436,7 @@ it('accepts exit-0 commands exceeding maxBuffer when allowTruncatedOutput is ena
         '-e',
         'process.stderr.write("a".repeat(2048) + "\\nfatal: tail failure\\n"); process.exit(128)'
       ],
-      { maxBuffer: 256, allowTruncatedOutput: true }
+      { maxBuffer: 256, allowTruncatedOutput: true, spawnOnWorkerThread: false }
     )
   ).rejects.toThrow(/fatal: tail failure/)
 })

@@ -226,7 +226,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
     if (this.activeUpdateSource === 'release') {
       autoUpdater.setFeedURL(
-        getGenericUpdateFeedOptions('https://github.com/laoliu6-laoliu/orca-add-oneself/releases/latest/download')
+        getGenericUpdateFeedOptions(
+          'https://github.com/laoliu6-laoliu/orca-add-oneself/releases/latest/download'
+        )
       )
     }
     if (this.autoUpdaterInitialized) {

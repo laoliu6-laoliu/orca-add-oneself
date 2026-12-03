@@ -12,9 +12,12 @@ import {
 describe('retired daily release channel', () => {
   const legacyDailyVersion = '1.4.178-daily.202611281200'
 
-  it.each(['stable', 'rc', 'hourly', 'adhoc'] as const)('uses the personal release repository for %s', (channel) => {
-    expect(getReleaseRepoForChannel(channel)).toBe('laoliu6-laoliu/orca-add-oneself')
-  })
+  it.each(['stable', 'rc', 'hourly', 'adhoc'] as const)(
+    'uses the personal release repository for %s',
+    (channel) => {
+      expect(getReleaseRepoForChannel(channel)).toBe('laoliu6-laoliu/orca-add-oneself')
+    }
+  )
 
   it('rejects a persisted daily override', () => {
     expect(isReleaseChannel('daily')).toBe(false)

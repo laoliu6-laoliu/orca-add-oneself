@@ -37,8 +37,7 @@ function manifestYaml(version: string, protocol: number | null): string {
 function serveReleases(releases: Release[], manifestName: string, latestStable: string): string[] {
   const manifestUrls: string[] = []
   netFetchMock.mockImplementation((url: string) => {
-    const respond = (status: number, body = '') =>
-      Promise.resolve({ ok: status < 300, status, text: () => Promise.resolve(body) })
+    const respond = (status: number, body = '') => Promise.resolve(new Response(body, { status }))
     if (url === `${RELEASES}.atom`) {
       return respond(
         200,
@@ -164,7 +163,6 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
   })
 })
 
-
 describe('Windows personal release asset probes', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -177,16 +175,19 @@ describe('Windows personal release asset probes', () => {
     setPlatform(ORIGINAL_PLATFORM, ORIGINAL_ARCH)
   })
 
-  it.each(['installer.exe', RELEASES + '/download/v1.0.0/installer.exe'])(
+  it.each(['installer.exe', `${RELEASES}/download/v1.0.0/installer.exe`])(
     'checks %s through the first GitHub redirect',
     async (asset) => {
       serveReleases([], 'latest.yml', 'v1.0.0')
-      netFetchMock.mockResolvedValue({ ok: true, text: async () => 'path: ' + asset })
+      netFetchMock.mockResolvedValue({ ok: true, text: async () => `path: ${asset}` })
       const { getPlatformManifestStatus } = await import('./updater-release-readiness')
       expect((await getPlatformManifestStatus('v1.0.0')).readiness).toBe('ready')
-      expect(netRequestMock).toHaveBeenCalledWith(expect.objectContaining({
-        url: RELEASES + '/download/v1.0.0/installer.exe', redirect: 'manual'
-      }))
+      expect(netRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: `${RELEASES}/download/v1.0.0/installer.exe`,
+          redirect: 'manual'
+        })
+      )
     }
   )
 
@@ -194,11 +195,15 @@ describe('Windows personal release asset probes', () => {
     vi.useFakeTimers()
     const abort = vi.fn()
     const started = Promise.withResolvers<void>()
-    netRequestMock.mockReturnValue(Object.assign(new EventEmitter(), {
-      abort, end: () => started.resolve()
-    }))
+    netRequestMock.mockReturnValue(
+      Object.assign(new EventEmitter(), {
+        abort,
+        end: () => started.resolve()
+      })
+    )
     netFetchMock.mockResolvedValue({ ok: true, text: async () => 'path: installer.exe' })
-    const { getPlatformManifestStatus, FETCH_TIMEOUT_MS } = await import('./updater-release-readiness')
+    const { getPlatformManifestStatus, FETCH_TIMEOUT_MS } =
+      await import('./updater-release-readiness')
     const controller = new AbortController()
     const first = getPlatformManifestStatus('v1.0.0', controller.signal)
     const second = getPlatformManifestStatus('v1.0.0')
