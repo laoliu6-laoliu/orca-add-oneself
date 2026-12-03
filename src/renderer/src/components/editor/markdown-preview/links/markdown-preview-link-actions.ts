@@ -12,14 +12,13 @@ import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
-import { relativePathInsideRoot } from '../../../../../../shared/cross-platform-path'
+import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
 import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
@@ -65,7 +64,7 @@ export function handleMarkdownPreviewLinkAuxClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent<HTMLAnchorElement>
+  event: React.MouseEvent
   href: string | undefined
   filePath: string
   context: Pick<MarkdownPreviewLinkContext, 'sourceOwner' | 'sourceRoutingWorktreeId'>
@@ -92,7 +91,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent<HTMLAnchorElement>
+  event: React.MouseEvent
   href: string | undefined
   filePath: string
   context: MarkdownPreviewLinkContext
@@ -135,8 +134,7 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner,
-      destination: 'orca'
+      sourceOwner
     })
     return
   }
@@ -155,7 +153,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {

@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 
 import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export function savedStructuredAgentSessionStatus(
   record: AgentSessionConversationView,
@@ -93,9 +94,14 @@ export class StructuredAgentSessionSavedStatus {
             state,
             at,
             ...(outcome ? { outcome } : {}),
-            prompt: summary.latestPrompt.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS),
+            prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
-              ? { reply: summary.lastAssistantMessage.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS) }
+              ? {
+                  reply: sliceAtCodeUnitLimit(
+                    summary.lastAssistantMessage,
+                    AGENT_SESSION_TURN_PREVIEW_CHARS
+                  )
+                }
               : {})
           }
     const edge = savedTurnEdge(lastTurn)
@@ -109,10 +115,7 @@ export class StructuredAgentSessionSavedStatus {
     const entry = { edge }
     this.queued.set(sessionId, entry)
     const write = this.deps()
-      .store.transitionHandoff(sessionId, (record) => {
-        const { lastTurn: _previous, ...rest } = record
-        return lastTurn ? { ...rest, lastTurn } : _previous ? rest : record
-      })
+      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn })
       .then(
         () => {},
         (error: unknown) => {
@@ -169,7 +172,9 @@ export function createSavedStructuredStatusGroup(
     }
     const summary = savedStructuredAgentSessionStatus(record, markerAt)
     published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
-    sink(summary, record.location, publisher)
+    if (summary.status !== null) {
+      sink(summary, record.location, publisher)
+    }
     broadcast({ type: 'status', session: summary })
   }
   return (visit) => {

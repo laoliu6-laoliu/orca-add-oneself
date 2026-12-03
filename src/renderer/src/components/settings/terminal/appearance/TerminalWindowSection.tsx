@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import {
   TERMINAL_COLOR_OVERRIDES_SETTING,
   terminalColorOverridesForSlot
@@ -15,7 +16,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalWindowSectionProps = {
   settings: GlobalSettings
@@ -175,13 +176,16 @@ export function TerminalWindowSection({
       >
         <div className="space-y-2">
           <button
+            type="button"
+            aria-expanded={colorOverridesExpanded}
             onClick={() => setColorOverridesExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-sm font-medium"
+            className="flex items-center gap-1.5 text-sm font-medium"
           >
-            <span className={`transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}>
-              ▶
-            </span>
             {t('auto.components.settings.TerminalWindowSection.c9d73aee44', 'Color overrides')}
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}
+            />
           </button>
           <div
             className={`grid overflow-hidden transition-all duration-300 ease-out ${

@@ -1,18 +1,18 @@
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { ScrollView } from 'react-native'
-import { MobileMarkdown } from '../../components/MobileMarkdown'
-import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/mobile-markdown-styles'
+import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
+import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
   MobileFilePreviewSourceText,
   MobileFilePreviewTruncatedNote
 } from '../preview/MobileFilePreviewSourceText'
-import type { MarkdownPreviewMode } from './MobileMarkdownPreviewModeBar'
-import { filePreviewStyles as styles } from '../preview/mobile-file-preview-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSourceTabs'
+import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
-  mode: MarkdownPreviewMode
+  mode: MobilePreviewMode
   relativePath: string
   content: string
   truncated: boolean
@@ -34,7 +34,7 @@ export function MobileFileMarkdownPreview({
   worktreeId,
   onOpenFile
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(filePreviewStylesSheet)
   return mode === 'preview' ? (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}

@@ -1,7 +1,7 @@
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser-url'
+} from '../../../../shared/browser/navigation/browser-url'
 import { batchBrowserPageInitializationNotifications } from './browser-page-initialization-notifications'
 import {
   RESTORED_CLIENT_HOSTED_BROWSER_PLACEMENT,
@@ -54,6 +54,7 @@ export function admitModernAdoptions(
           previous: inventory,
           pageHostGeneration: highest + index + 1,
           url: inventory.currentUrl ?? page.url,
+          deferred: true,
           creationTimeoutMs: 15_000,
           ...(!existing
             ? {

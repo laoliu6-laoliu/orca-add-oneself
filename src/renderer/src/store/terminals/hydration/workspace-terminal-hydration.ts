@@ -1,12 +1,12 @@
-import { markFullResync } from '@/store/keyed-record-transitions'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   isWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../shared/workspace-scope'
-import { buildByIdIndex } from '../../../../../shared/first-row-by-id-index'
+} from '../../../../../shared/workspace/identity/workspace-scope'
+import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
   buildValidWorktreeIdsForSessionHydration,
@@ -22,6 +22,7 @@ import {
   type WorkspaceHydrationPatch
 } from './workspace-terminal-hydration-patch'
 import { buildWorkspaceTerminalRowPlan } from './workspace-terminal-row-plan'
+import { pickFallbackActiveWorktree } from './workspace-terminal-fallback-worktree'
 import { buildWorkspaceTerminalReconnectPlan } from './workspace-terminal-reconnect-plan'
 import { buildWorkspaceTerminalLayoutPlan } from './workspace-terminal-layout-plan'
 import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-placeholders'
@@ -44,10 +45,11 @@ export function createWorkspaceTerminalHydrationActions(
         : null
       const ownershipTransfersByTabId = new Map<string, TerminalLayoutPtyOwnershipTransfer[]>()
       set((s) => {
+        const priorWorktreesByRepo = s.worktreesByRepo
         const runtimeSessionPlaceholders = buildRuntimeSessionPlaceholders({
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
-          worktreesByRepo: s.worktreesByRepo
+          worktreesByRepo: priorWorktreesByRepo
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
@@ -76,11 +78,11 @@ export function createWorkspaceTerminalHydrationActions(
           !session.activeWorktreeId &&
           session.activeRepoId &&
           knownRepoIds.has(session.activeRepoId)
-            ? (runtimeSessionPlaceholders.worktreesByRepo[session.activeRepoId]?.find(
-                (worktree) => worktree.isMainWorktree
-              )?.id ??
-              runtimeSessionPlaceholders.worktreesByRepo[session.activeRepoId]?.[0]?.id ??
-              null)
+            ? (pickFallbackActiveWorktree({
+                candidates: runtimeSessionPlaceholders.worktreesByRepo[session.activeRepoId] ?? [],
+                session,
+                tabsByWorktree
+              })?.id ?? null)
             : null
         const activeWorktreeId = (() => {
           if (session.activeWorktreeId && validWorktreeIds.has(session.activeWorktreeId)) {
@@ -167,6 +169,8 @@ export function createWorkspaceTerminalHydrationActions(
           repos: runtimeSessionPlaceholders.repos,
           tabsByWorktree,
           worktreesByRepo,
+          // Placeholder rows need a rank; the sidebar sort only recomputes on an epoch bump.
+          ...(worktreesByRepo === priorWorktreesByRepo ? {} : { sortEpoch: s.sortEpoch + 1 }),
           // Prune focus recency only after hydration in App.tsx; SSH listings may still be arriving.
           lastVisitedAtByWorktreeId: session.lastVisitedAtByWorktreeId ?? {},
           // Missing write-once markers mean an older writer, not that defaults were never applied (#18117).

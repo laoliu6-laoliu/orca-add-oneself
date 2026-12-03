@@ -20,9 +20,9 @@ import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
 } from './orcad-incumbent-recovery'
-import type { OrcadManagedRefusal } from '../../../shared/orcad-managed-runtime'
+import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
-import { errorMessage } from '../../../shared/error-message'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 
 export type OrcadActivationRecoveryResult =
@@ -116,16 +116,24 @@ async function reconcileOrcadTransaction(
     if (!activeVersion) {
       throw new Error('The committed activation record has no active version.')
     }
-    const identity = await resolveOrcadSlotIdentity(options, activeVersion)
     return {
       outcome: 'recovered',
       resolution: 'committed',
       activeVersion,
-      readiness: await ensureOrcadSlotServing(options, identity)
+      readiness: options.skipIncumbentLaunch
+        ? null
+        : await ensureOrcadSlotServing(
+            options,
+            await resolveOrcadSlotIdentity(options, activeVersion)
+          )
     }
   }
   let launchFailure: Error | undefined
-  if (transaction.operation === 'activate' && plan.launchedVersion) {
+  if (
+    !options.skipIncumbentLaunch &&
+    transaction.operation === 'activate' &&
+    plan.launchedVersion
+  ) {
     const readiness = await resumeInterruptedOrcadCandidate(options, transaction)
     if (readiness && 'outcome' in readiness) {
       return readiness
@@ -146,7 +154,7 @@ async function reconcileOrcadTransaction(
     launchedVersion: plan.launchedVersion,
     incumbent: plan.activeVersion
       ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
-      : null,
+      : ((await options.fallbackIncumbent?.()) ?? null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState
   })

@@ -8,7 +8,7 @@ import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session
 import type {
   AgentSessionResumeFailureOutcome,
   AgentSessionResumeMarker,
-  AgentSessionResumeTrigger,
+  AgentSessionResumeMarkerTrigger,
   AgentSessionResumeWork
 } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentSessionRestartActivity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
@@ -23,7 +23,7 @@ export type StructuredAgentSessionResumeCandidate = {
   workspaceId: string
   agent: AgentSessionRecord['provider']
   work: AgentSessionResumeWork
-  trigger: AgentSessionResumeTrigger
+  trigger: AgentSessionResumeMarkerTrigger
   recordedAt: number
   latestPrompt: string
   executionHostId: AgentSessionRecord['location']['executionHostId']
@@ -32,6 +32,8 @@ export type StructuredAgentSessionResumeCandidate = {
   model?: string
   /** Stop-time snapshot; absent on older hosts/markers. */
   activity?: AgentSessionRestartActivity
+  /** A terminal worker offered beside the chats: its id names a Dispatch, not a chat to open. */
+  surface?: 'terminal'
 }
 
 export type StructuredAgentSessionResumeFailure = StructuredAgentSessionResumeCandidate & {
@@ -64,16 +66,16 @@ export type StructuredAgentSessionResumeSetInput = {
   markers: readonly AgentSessionResumeMarker[]
   getRecord: (sessionId: string) => AgentSessionRecord | null
   supportsRecord: (record: AgentSessionRecord) => boolean
-  latestPrompt: (sessionId: string) => string
-  movedOn: (marker: AgentSessionResumeMarker) => boolean
+  latestPrompt: (sessionId: string) => string | Promise<string>
+  movedOn: (marker: AgentSessionResumeMarker) => boolean | Promise<boolean>
   savedByNewerOrca: (sessionId: string) => boolean
   /** may-be-held relaxes ownership only, preserving all other eligibility checks. */
   leaseState?: 'must-be-released' | 'may-be-held'
 }
 
-export function structuredAgentSessionResumableSet(
+export async function structuredAgentSessionResumableSet(
   input: StructuredAgentSessionResumeSetInput
-): StructuredAgentSessionResumableSet {
+): Promise<StructuredAgentSessionResumableSet> {
   const candidates: StructuredAgentSessionResumeCandidate[] = []
   const superseded: AgentSessionResumeMarker[] = []
   for (const marker of input.markers) {
@@ -98,7 +100,7 @@ export function structuredAgentSessionResumableSet(
       superseded.push(marker)
       continue
     }
-    if (input.movedOn(marker)) {
+    if (await input.movedOn(marker)) {
       superseded.push(marker)
       continue
     }
@@ -114,7 +116,7 @@ export function structuredAgentSessionResumableSet(
       work: marker.work,
       trigger: marker.trigger,
       recordedAt: marker.recordedAt,
-      latestPrompt: input.latestPrompt(marker.sessionId),
+      latestPrompt: await input.latestPrompt(marker.sessionId),
       executionHostId: record.location.executionHostId,
       workspaceKind: record.location.workspaceKind,
       ...(model === undefined ? {} : { model }),

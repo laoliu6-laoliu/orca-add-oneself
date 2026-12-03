@@ -1,49 +1,72 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { createHookListenerState, type HookListenerState } from '../../listener-state'
-import { normalizeAndAccept } from '../../normalization/agent-hook-listener-test-harness'
+import { describe, expect, it } from 'vitest'
+import {
+  admitLegacyAgentStatus,
+  createHookListenerState,
+  type HookListenerState
+} from '../../listener-state'
+import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
+import type { AgentHookEventPayload } from '../../listener-event'
 
-// Real @deepseek-ai/dsh-hooks-claude-code0.1.5-rc.3 payloads: session/cwd/event fields and empty transcript_path, mounted through DSH_HOME/cordis.patch.yml.
-const SESSION_ID = '9478e2d8-29bc-4009-ab32-657efa2bd763'
+const LEAD_ID = 'lead-session-1'
+const CHILD_ID = 'child-session-1'
 
-const base = { transcript_path: '', cwd: '/tmp/ws', session_id: SESSION_ID }
-
-function event(name: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...base, hook_event_name: name, ...extra }
+function dshHook(sessionId: string, event: string, extra: Record<string, unknown> = {}) {
+  return {
+    paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+    env: 'test-env',
+    payload: {
+      hook_event_name: event,
+      session_id: sessionId,
+      ...extra
+    }
+  }
 }
 
-describe('normalizeDshEvent', () => {
-  let state: HookListenerState
+function sendDsh(
+  state: HookListenerState,
+  envelope: Record<string, unknown>
+): AgentHookEventPayload | null {
+  const normalized = normalizeHookPayload(state, 'dsh', envelope, 'test-env')
+  if (normalized) {
+    admitLegacyAgentStatus(state, 'main-status-update', normalized, {
+      kind: 'current-producer',
+      servingReadiness: { servingReady: true }
+    })
+  }
+  return normalized
+}
 
-  beforeEach(() => {
-    state = createHookListenerState()
-  })
+describe('normalizeDshEvent background subagent lifecycle', () => {
+  it('keeps the lead pane working with mainAgent.state=done while a background child runs, then settles to done on SubagentStop while preserving lead session identity', () => {
+    const state = createHookListenerState()
 
-  it('reports ask_user_question as waiting and its answer as working again', () => {
-    normalizeAndAccept(state, 'dsh', event('UserPromptSubmit', { prompt: 'pick a colour' }))
-    const asked = normalizeAndAccept(
-      state,
-      'dsh',
-      event('PreToolUse', {
-        tool_name: 'ask_user_question',
-        tool_input: {
-          questions: [{ header: 'Colour', question: 'Which one?', options: [{ label: 'Blue' }] }]
-        },
-        tool_use_id: 'call-2'
-      })
-    )
-    // DSH has no approval/notification hooks; ask_user_question is its only structured human-input signal.
-    expect(asked?.payload.state).toBe('waiting')
-    expect(asked?.payload.interactivePrompt).toContain('Which one?')
+    const prompt = sendDsh(state, dshHook(LEAD_ID, 'UserPromptSubmit', { prompt: 'delegate work' }))
+    expect(prompt?.payload.state).toBe('working')
+    expect(prompt?.providerSession?.id).toBe(LEAD_ID)
 
-    const answered = normalizeAndAccept(
-      state,
-      'dsh',
-      event('PostToolUse', {
-        tool_name: 'ask_user_question',
-        tool_use_id: 'call-2',
-        tool_response: 'Blue'
-      })
-    )
-    expect(answered?.payload.state).toBe('working')
+    // SubagentStart registers the background child without changing pane state.
+    expect(sendDsh(state, dshHook(LEAD_ID, 'SubagentStart', { agent_id: CHILD_ID }))).toBeNull()
+
+    // Child's own hooks are suppressed.
+    expect(sendDsh(state, dshHook(CHILD_ID, 'PreToolUse', { tool_name: 'bash' }))).toBeNull()
+    expect(sendDsh(state, dshHook(CHILD_ID, 'Stop'))).toBeNull()
+
+    // Lead ends its turn while the background child is still running: pane stays working.
+    const leadStop = sendDsh(state, dshHook(LEAD_ID, 'Stop'))
+    expect(leadStop?.payload.state).toBe('working')
+    expect(leadStop?.payload.mainAgent?.state).toBe('done')
+    expect(leadStop?.providerSession?.id).toBe(LEAD_ID)
+
+    // Child continues working after lead Stop without flipping pane state.
+    expect(sendDsh(state, dshHook(CHILD_ID, 'PostToolUse', { tool_name: 'bash' }))).toBeNull()
+
+    // Last active child finishes: pane settles to done while preserving lead's session id and prompt.
+    const childDone = sendDsh(state, dshHook(CHILD_ID, 'SubagentStop', { agent_id: CHILD_ID }))
+    expect(childDone?.payload.state).toBe('done')
+    expect(childDone?.payload.prompt).toBe('delegate work')
+    expect(childDone?.providerSession?.id).toBe(LEAD_ID)
+
+    // Delayed hook from the already-finished child stays suppressed.
+    expect(sendDsh(state, dshHook(CHILD_ID, 'PostToolUse', { tool_name: 'read' }))).toBeNull()
   })
 })

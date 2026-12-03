@@ -1,12 +1,12 @@
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser-url'
+} from '../../../../shared/browser/navigation/browser-url'
 import type {
   InitializationOutcome,
   InitializationDisposition
 } from '../../browser-host/client-pages/browser-host-page-initialization-records'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/runtime-browser-placement'
+import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import type { BrowserHostLeaseIdentity } from '../../browser-host/leases/browser-host-lease-records'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
@@ -24,6 +24,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
   previous?: BrowserClientHostedPageInventory
   pageHostGeneration?: number
   url: string
+  deferred?: boolean
   replace?: boolean
   creationTimeoutMs?: number
   closeTimeoutMs?: number
@@ -54,6 +55,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
     workspaceId: page.workspaceId,
     expected: page.placement,
     url: input.url,
+    ...(input.deferred ? { deferred: true } : {}),
     replace: input.replace,
     changed: () => input.notifyWorkspace(page.workspaceId),
     ...(input.previous ? { previous: input.previous } : {}),
