@@ -7,20 +7,12 @@ import {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-export function acpSelectChoices(
-  option: SelectOption,
-  groupLabel?: (name: string, group: string) => string
-): SessionConfigSelectOption[] {
+export function acpSelectChoices(option: SelectOption): SessionConfigSelectOption[] {
   const choices: SessionConfigSelectOption[] = []
   for (const entry of option.options) {
     const group = SessionConfigSelectGroupSchema.safeParse(entry)
     if (group.success) {
-      const { name, options } = group.data
-      choices.push(
-        ...options.map((choice) =>
-          groupLabel ? { ...choice, name: groupLabel(choice.name, name) } : choice
-        )
-      )
+      choices.push(...group.data.options)
       continue
     }
     const choice = SessionConfigSelectOptionSchema.safeParse(entry)
