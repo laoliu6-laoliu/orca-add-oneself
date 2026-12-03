@@ -24187,7 +24187,7 @@
         "composerSpellcheckSearchSpelling": "spellcheck",
         "composerSpellcheckSearchAutocorrect": "autocorrect",
         "usageLimitContinueTitle": "Continue chats automatically when a usage limit resets",
-        "usageLimitContinueCopy": "Orca sends \"Continue where you left off.\" when the limit resets. Applies to all chats with a known reset time.",
+        "usageLimitContinueCopy": "Orca sends \"Continue where you left off. Retry with the same models you were using, including for subagents.\" when the limit resets. Applies to all chats with a known reset time.",
         "usageLimitContinueSearchLimit": "usage limit",
         "usageLimitContinueSearchReset": "reset",
         "usageLimitContinueToggleLabel": "Toggle continuing chats when a usage limit resets",
@@ -32155,6 +32155,7 @@
       "free": "Free: no tokens or usage.",
       "asks": "{{agent}} still asks you before acting, just like today.",
       "turnOff": "Turn off anytime in Settings › Agents.",
+      "remove": "Where Remove is available, you can remove hooks anytime in Settings › Agents.",
       "writes": "Adds Orca’s hooks to"
     },
     "whatHooksDo": "What hooks do",

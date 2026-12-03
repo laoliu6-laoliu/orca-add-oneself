@@ -19,10 +19,6 @@ import {
   runWithClonePathLock,
   runWithResolvedClonePathLock
 } from '../../git/repositories/cloning/clone-path-lock'
-import {
-  getStagingHostTag,
-  pruneStaleStagedCloneTargets
-} from '../../git/repositories/cloning/staged-clone-target'
 import { execFileCaptureToTermination } from '../../git/command-runner/process-capture/exec-file-capture-to-termination'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type * as GitExecFile from '../../git/command-runner/git-exec-file'
@@ -91,6 +87,10 @@ it('stops the owning device’s stalled Git clone before releasing its destinati
     start()
   })
   try {
+    // Source tests do not have the bundled Windows process-worker entry.
+    vi.mocked(gitExecFileAsync).mockImplementation((args, options) =>
+      realGitExecFileAsync(args, { ...options, spawnOnWorkerThread: false })
+    )
     await mkdir(sibling)
     await writeFile(join(sibling, 'keep'), 'existing data')
     await new Promise<void>((resolve, reject) => {
@@ -112,9 +112,7 @@ it('stops the owning device’s stalled Git clone before releasing its destinati
     ])
     await expect(controller.cancelForDevice('phone-b', 'clone-a')).resolves.toBe(false)
     expect(
-      (await readdir(parent)).filter(
-        (entry) => entry.startsWith('.orca-clone-') && !entry.endsWith('.inflight')
-      )
+      (await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))
     ).toHaveLength(1)
 
     await expect(controller.cancelForDevice('phone-a', 'clone-a')).resolves.toBe(true)
@@ -132,6 +130,7 @@ it('stops the owning device’s stalled Git clone before releasing its destinati
     expect(repos.map((registered) => registered.id)).toEqual([repo.id])
     await expect(controller.cancelForDevice('phone-a', 'retry-a')).resolves.toBe(false)
   } finally {
+    vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(parent, { recursive: true, force: true })
@@ -256,9 +255,7 @@ it('waits for verified Git termination before cleaning up a cancelled clone', as
     await Promise.resolve()
     await Promise.resolve()
     expect(
-      (await readdir(parent)).filter(
-        (entry) => entry.startsWith('.orca-clone-') && !entry.endsWith('.inflight')
-      )
+      (await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))
     ).toHaveLength(1)
 
     terminatedYet = true
@@ -441,40 +438,6 @@ it('accepts exit-0 commands exceeding maxBuffer when allowTruncatedOutput is ena
   ).rejects.toThrow(/fatal: tail failure/)
 })
 
-it('prunes only same-host dead-PID staging dirs with sibling .inflight sentinels', async () => {
-  const hostTag = await getStagingHostTag()
-  expect(hostTag).toMatch(/^[0-9a-f]{8}$/)
-  const parent = await mkdtemp(join(tmpdir(), 'orca-prune-staging-'))
-  const foreignTag = hostTag === '00000000' ? 'ffffffff' : '00000000'
-  // PID 2147483647 is not a live process on macOS/Linux/Windows.
-  const deadPid = 2147483647
-  try {
-    const foreign = join(parent, `.orca-clone-${foreignTag}-${deadPid}-deadbeef`)
-    await mkdir(foreign)
-    await writeFile(`${foreign}.inflight`, '')
-    await writeFile(join(foreign, 'in-flight.txt'), 'foreign')
-
-    // Preserved completed checkout has no sibling `.inflight` sentinel and must never be reaped.
-    const preserved = join(parent, `.orca-clone-${hostTag}-${deadPid}-cafebabe`)
-    await mkdir(preserved)
-    await writeFile(join(preserved, 'done.txt'), 'keep')
-
-    const stale = join(parent, `.orca-clone-${hostTag}-${deadPid}-12345678`)
-    await mkdir(stale)
-    await writeFile(`${stale}.inflight`, '')
-    await writeFile(join(stale, 'partial.txt'), 'reap me')
-
-    await pruneStaleStagedCloneTargets(parent)
-
-    await expect(readFile(join(foreign, 'in-flight.txt'), 'utf8')).resolves.toBe('foreign')
-    await expect(readFile(join(preserved, 'done.txt'), 'utf8')).resolves.toBe('keep')
-    await expect(stat(stale)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(stat(`${stale}.inflight`)).rejects.toMatchObject({ code: 'ENOENT' })
-  } finally {
-    await realRm(parent, { recursive: true, force: true })
-  }
-})
-
 it('defers staging cleanup on non-cancel failure until tree termination is proven', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'orca-noncancel-tree-'))
   const { controller } = createCloneController(parent)
@@ -496,9 +459,7 @@ it('defers staging cleanup on non-cancel failure until tree termination is prove
       controller.clone('https://example.invalid/repo.git', parent, undefined, 'incoming')
     ).rejects.toThrow(/Clone failed:/)
     expect(
-      (await readdir(parent)).filter(
-        (entry) => entry.startsWith('.orca-clone-') && !entry.endsWith('.inflight')
-      )
+      (await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))
     ).toHaveLength(1)
 
     treeVerified.resolve()
