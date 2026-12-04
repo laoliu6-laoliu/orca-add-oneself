@@ -3,6 +3,7 @@ import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mail
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
   taskId: string
@@ -19,6 +20,8 @@ export type PreambleParams = {
   cliCommand?: OrchestrationCliCommand
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
+  // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
+  runsInAntigravity?: boolean
   // Supply actual preflight drift only; spurious warnings train workers to ignore stale-base evidence.
   baseDrift?: {
     base: string
@@ -55,14 +58,14 @@ function dispatchIdentityLines(params: PreambleParams): string {
   ].join('\n')
 }
 
-function windowsSandboxLine(cli: string, runsOnNativeWindows: boolean | undefined): string {
-  if (!runsOnNativeWindows) {
-    return ''
-  }
-  return `On Windows, if a sandboxed shell reports \`${cli}\` as not recognized or access denied before
-Orca itself runs, the sandbox cannot read Orca's install: re-run that command, and later
-\`${cli}\` commands including worker_done, with escalated permissions.
-`
+function windowsSandboxLine(
+  cli: string,
+  runsOnNativeWindows: boolean | undefined,
+  runsInAntigravity: boolean | undefined
+): string {
+  return runsOnNativeWindows && !runsInAntigravity
+    ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n`
+    : ''
 }
 
 // Chat mail arrives directly; terminal workers need the check syntax so they never guess `check --from`.
@@ -113,7 +116,7 @@ The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestra
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
 the task asks. Any send between you and it wakes it, status included; your progress goes in
 task-update --note, which never wakes. ${AGENT_MAIL_ANSWER_RULE}
-${windowsSandboxLine(cli, params.runsOnNativeWindows)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
